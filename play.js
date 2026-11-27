@@ -14,6 +14,7 @@ var AD_VIDEOS = [
   "videos/ad-2.mp4",
   "videos/ad-3.mp4"
 ];
+var AD_START_WAIT_SECONDS = 6; // if the ad has not started by then, it is skipped
 var AD_WINDOW_SECONDS = 5;   // the ad starts when the video gets to the middle (within this many seconds)
 
 // ---------- Things on the page ----------
@@ -108,6 +109,10 @@ if (episode && episode.video) {
   video.addEventListener("loadedmetadata", function () {
     if (!inAd && jumpToSeconds > 0 && jumpToSeconds < video.duration - 5) {
       video.currentTime = jumpToSeconds;
+      // Coming back to a spot at or past the middle means you already got past the ad
+      if (jumpToSeconds >= video.duration / 2 - 1) {
+        adAlreadyPlayed = true;
+      }
     }
     jumpToSeconds = 0; // only jump once
   });
@@ -195,6 +200,7 @@ if (episode && episode.video) {
   // only let a video play after you pressed play on that exact video.
   var adAlreadyPlayed = false;
   var spotBeforeAd = 0;
+  var adWatchdog = null;
 
   function startAd() {
     adAlreadyPlayed = true;
@@ -209,10 +215,21 @@ if (episode && episode.video) {
     adLabel.textContent = "Ad";
     adLabel.hidden = false;
     video.src = AD_VIDEOS[Math.floor(Math.random() * AD_VIDEOS.length)];
-    playVideo();
+    playVideo(finishAd);               // if the ad is not allowed to play, skip it
+    // Safety: if the ad has not started after a few seconds, skip it so you are never stuck
+    window.clearTimeout(adWatchdog);
+    adWatchdog = window.setTimeout(function () {
+      if (inAd && video.currentTime < 0.5) {
+        finishAd();
+      }
+    }, AD_START_WAIT_SECONDS * 1000);
   }
 
   function finishAd() {
+    if (!inAd) {
+      return;
+    }
+    window.clearTimeout(adWatchdog);
     inAd = false;
     adLabel.hidden = true;
     video.controls = true;
@@ -221,11 +238,16 @@ if (episode && episode.video) {
     playVideo();
   }
 
-  // Starts playing (it can be blocked, and that is fine: the play button still works)
-  function playVideo() {
+  // Starts playing. If the browser says no, "whenBlocked" runs (if there is one).
+  // For the episode that is fine: the play button still works.
+  function playVideo(whenBlocked) {
     var trying = video.play();
     if (trying && trying.catch) {
-      trying.catch(function () {});
+      trying.catch(function () {
+        if (whenBlocked) {
+          whenBlocked();
+        }
+      });
     }
   }
 
@@ -238,7 +260,8 @@ if (episode && episode.video) {
       }
       return;
     }
-    if (adAlreadyPlayed || !(video.duration > 0)) {
+    // The ad only starts while the episode is really playing (not paused, not just loading)
+    if (adAlreadyPlayed || video.paused || !(video.duration > 0)) {
       return;
     }
     var middle = video.duration / 2;
