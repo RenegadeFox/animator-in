@@ -6,11 +6,16 @@ var CREDIT_SECONDS = 5; // how long the tiny words stay before they fade
 var SKIP_BUTTON_SECONDS = 5; // how long the Skip intro button stays before it fades
 var SKIP_FADE_SECONDS = 1.5; // must match --fade-seconds in play.css
 
+// The ad that plays in the middle of every episode (a pretend ad, since real ones cost money)
+var AD_VIDEO = "videos/ad.mp4";
+var AD_WINDOW_SECONDS = 5;   // the ad starts when the video gets to the middle (within this many seconds)
+
 // ---------- Things on the page ----------
 var player = document.getElementById("player");
 var video = document.getElementById("video");
 var credit = document.getElementById("credit");
 var skipButton = document.getElementById("skip-button");
+var adLabel = document.getElementById("ad-label");
 var backLink = document.getElementById("back-link");
 var notFoundMessage = document.getElementById("not-found");
 
@@ -43,9 +48,17 @@ if (episode && episode.video) {
     tryPlaying.catch(function () {});
   }
 
+  // While the ad is playing, the video element is showing the ad, so everything that
+  // watches the episode (saving your place, counting it as watched, the skip buttons)
+  // has to wait. This tells them.
+  var inAd = false;
+
   // An episode counts as watched once you reach the half-way point
   var countedAsWatched = false;
   video.addEventListener("timeupdate", function () {
+    if (inAd) {
+      return;
+    }
     if (!countedAsWatched && video.duration > 0 && video.currentTime >= video.duration / 2) {
       countedAsWatched = true;
       markEpisodeWatched(showId, seasonNumber, episodeNumber);
@@ -60,7 +73,7 @@ if (episode && episode.video) {
   var finishedPlaying = false;
 
   function rememberPlace() {
-    if (finishedPlaying || !(video.duration > 0) || video.currentTime < MIN_SECONDS_TO_SAVE) {
+    if (inAd || finishedPlaying || !(video.duration > 0) || video.currentTime < MIN_SECONDS_TO_SAVE) {
       return;
     }
     saveEpisodeProgress(showId, seasonNumber, episodeNumber, video.currentTime, video.duration);
@@ -68,6 +81,9 @@ if (episode && episode.video) {
   }
 
   video.addEventListener("timeupdate", function () {
+    if (inAd) {
+      return;
+    }
     if (Math.abs(video.currentTime - lastSavedAt) >= SAVE_EVERY_SECONDS) {
       rememberPlace();
     }
@@ -80,16 +96,22 @@ if (episode && episode.video) {
     }
   });
 
-  // Jump to where you stopped (unless that was almost the end)
-  var savedSeconds = getEpisodeProgressSeconds(showId, seasonNumber, episodeNumber);
+  // Jump to where you stopped (unless that was almost the end).
+  // "jumpToSeconds" is where the video should jump to as soon as it has loaded.
+  var jumpToSeconds = getEpisodeProgressSeconds(showId, seasonNumber, episodeNumber);
   video.addEventListener("loadedmetadata", function () {
-    if (savedSeconds > 0 && savedSeconds < video.duration - 5) {
-      video.currentTime = savedSeconds;
+    if (!inAd && jumpToSeconds > 0 && jumpToSeconds < video.duration - 5) {
+      video.currentTime = jumpToSeconds;
     }
+    jumpToSeconds = 0; // only jump once
   });
 
   // Reaching the end means you finished it, so it leaves Continue watching
   video.addEventListener("ended", function () {
+    if (inAd) {
+      finishAd(); // the ad is over, so back to the episode
+      return;
+    }
     finishedPlaying = true;
     markEpisodeWatched(showId, seasonNumber, episodeNumber);
     clearEpisodeProgress(showId, seasonNumber, episodeNumber);
@@ -131,6 +153,9 @@ if (episode && episode.video) {
     }
 
     video.addEventListener("timeupdate", function () {
+      if (inAd) {
+        return;
+      }
       var time = video.currentTime;
       skipSections.forEach(function (section) {
         if (time >= section.from && time < section.to) {
@@ -157,6 +182,72 @@ if (episode && episode.video) {
       }
     });
   }
+
+  // ---------- The ad in the middle ----------
+  // When the episode gets to its middle, the ad plays, and then the episode carries on
+  // from the same spot. It uses the same video box (not a second one), because iPads
+  // only let a video play after you pressed play on that exact video.
+  var adAlreadyPlayed = false;
+  var spotBeforeAd = 0;
+
+  function startAd() {
+    adAlreadyPlayed = true;
+    rememberPlace();                   // saves your spot (before the ad starts)
+    spotBeforeAd = video.currentTime;
+    inAd = true;
+    video.pause();
+    if (typeof hideSkipButton === "function") {
+      hideSkipButton();                // there are no skip buttons during the ad
+    }
+    video.controls = false;            // no pausing or skipping the ad
+    adLabel.textContent = "Ad";
+    adLabel.hidden = false;
+    video.src = AD_VIDEO;
+    playVideo();
+  }
+
+  function finishAd() {
+    inAd = false;
+    adLabel.hidden = true;
+    video.controls = true;
+    jumpToSeconds = spotBeforeAd;      // carry on where the episode was
+    video.src = episode.video;
+    playVideo();
+  }
+
+  // Starts playing (it can be blocked, and that is fine: the play button still works)
+  function playVideo() {
+    var trying = video.play();
+    if (trying && trying.catch) {
+      trying.catch(function () {});
+    }
+  }
+
+  video.addEventListener("timeupdate", function () {
+    if (inAd) {
+      // Shows how much of the ad is left, like "Ad · 0:12"
+      if (video.duration > 0) {
+        var left = Math.max(0, Math.ceil(video.duration - video.currentTime));
+        adLabel.textContent = "Ad · 0:" + (left < 10 ? "0" : "") + left;
+      }
+      return;
+    }
+    if (adAlreadyPlayed || !(video.duration > 0)) {
+      return;
+    }
+    var middle = video.duration / 2;
+    // Only when the video plays INTO the middle (not when you jump far past it)
+    if (video.currentTime >= middle && video.currentTime < middle + AD_WINDOW_SECONDS) {
+      startAd();
+    }
+  });
+
+  // If the ad cannot load, skip it so the episode is never stuck
+  video.addEventListener("error", function () {
+    if (inAd) {
+      finishAd();
+    }
+  });
 
   // Tiny credit words, then they fade away
   if (episode.credit) {
