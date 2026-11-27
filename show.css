@@ -167,7 +167,8 @@ body {
   flex: none;
   display: block;
   width: clamp(120px, 20vw, 330px);
-  height: auto;
+  aspect-ratio: 16 / 9;   /* every picture is the same shape, so every row is the same height */
+  object-fit: cover;
 }
 
 .episode-title {

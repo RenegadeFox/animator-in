@@ -57,7 +57,8 @@ var SHOW_PAGES = {
             skipIntro: { from: 46, to: 129 },
             // "Skip credits" shows at 17:52 and jumps to 19:13
             skipCredits: { from: 1072, to: 1153 }
-          }
+          },
+          { title: "Another stick.", thumbnail: "images/shows/avm-s1-e3.webp" }
         ]
       }
     ]
