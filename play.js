@@ -6,8 +6,13 @@ var CREDIT_SECONDS = 5; // how long the tiny words stay before they fade
 var SKIP_BUTTON_SECONDS = 5; // how long the Skip intro button stays before it fades
 var SKIP_FADE_SECONDS = 1.5; // must match --fade-seconds in play.css
 
-// The ad that plays in the middle of every episode (a pretend ad, since real ones cost money)
-var AD_VIDEO = "videos/ad.mp4";
+// The ads that play in the middle of every episode (pretend ads, since real ones cost money).
+// One of them is picked at random each time. To add another ad, put its video in the
+// videos folder and add a line here (with a comma after the line before it).
+var AD_VIDEOS = [
+  "videos/ad.mp4",
+  "videos/ad-2.mp4"
+];
 var AD_WINDOW_SECONDS = 5;   // the ad starts when the video gets to the middle (within this many seconds)
 
 // ---------- Things on the page ----------
@@ -202,7 +207,7 @@ if (episode && episode.video) {
     video.controls = false;            // no pausing or skipping the ad
     adLabel.textContent = "Ad";
     adLabel.hidden = false;
-    video.src = AD_VIDEO;
+    video.src = AD_VIDEOS[Math.floor(Math.random() * AD_VIDEOS.length)];
     playVideo();
   }
 
