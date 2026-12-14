@@ -12,7 +12,8 @@ var SKIP_FADE_SECONDS = 1.5; // must match --fade-seconds in play.css
 var AD_VIDEOS = [
   "videos/ad.mp4",
   "videos/ad-2.mp4",
-  "videos/ad-3.mp4"
+  "videos/ad-4.mp4",
+  "videos/ad-5.mp4"
 ];
 var AD_START_WAIT_SECONDS = 6; // if the ad has not started by then, it is skipped
 var AD_WINDOW_SECONDS = 5;   // the ad starts when the video gets to the middle (within this many seconds)
